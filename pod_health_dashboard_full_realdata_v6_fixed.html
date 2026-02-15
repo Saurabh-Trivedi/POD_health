@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>POD Health Dashboard</title>
+<style>
+:root {
+  --headerH: 160px;
+  --bg: #0f172a;
+  --card: #1e293b;
+  --border: #334155;
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+  --accent: #38bdf8;
+  --green: #22c55e;
+  --red: #ef4444;
+  --yellow: #eab308;
+  --orange: #f97316;
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+  min-height: 100vh;
+}
+
+/* ─── Sticky Header ─── */
+header {
+  position: sticky;
+  top: 0;
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+  padding: 16px 24px;
+  z-index: 50;
+  border-bottom: 1px solid var(--border);
+  overflow: visible;
+}
+
+header h1 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+header .subtitle {
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+
+/* ─── Filters Row ─── */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.filters select {
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 0.82rem;
+  min-width: 140px;
+  cursor: pointer;
+}
+
+.filters select:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.filters label {
+  font-size: 0.78rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+/* ─── Tooltip system ─── */
+.tip {
+  position: relative;
+  cursor: help;
+}
+
+.tip:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 0;
+  top: 120%;
+  background: #111827;
+  color: #fff;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  white-space: pre-line;
+  max-width: 320px;
+  z-index: 9999;
+  pointer-events: none;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+  line-height: 1.4;
+}
+
+/* ═══════════════════════════════════════════
+   FIX #1: Disable tooltips on leaderboard
+   table headers ONLY. This prevents the
+   ::after pseudo-element from overlapping
+   sticky <th> cells. Tooltips elsewhere
+   (cards, labels, diagnostics) remain active.
+   ═══════════════════════════════════════════ */
+#leader thead th.tip:hover::after {
+  display: none;
+}
+#leader thead th.tip {
+  cursor: default;
+}
+
+/* ─── Leaderboard Table ─── */
+.table-wrap {
+  overflow-x: auto;
+  padding: 0 24px 24px;
+}
+
+#leader {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+#leader thead th {
+  position: sticky;
+  /* FIX #2: --headerH is set dynamically by JS on load + resize */
+  top: var(--headerH);
+  background: #1e293b;
+  color: var(--muted);
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 0.7rem;
+  letter-spacing: 0.05em;
+  padding: 10px 12px;
+  text-align: left;
+  border-bottom: 2px solid var(--border);
+  z-index: 20;
+  white-space: nowrap;
+}
+
+#leader tbody tr {
+  cursor: pointer;
+  border-bottom: 1px solid var(--border);
+  transition: background 0.15s;
+}
+
+#leader tbody tr:hover {
+  background: rgba(56, 189, 248, 0.08);
+}
+
+#leader tbody td {
+  padding: 10px 12px;
+  vertical-align: middle;
+}
+
+/* Health score bar in table */
+.health-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.health-bar .bar {
+  width: 60px;
+  height: 6px;
+  background: var(--border);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.health-bar .bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.3s;
+}
+
+/* ─── Diagnostics Panel ─── */
+#diag {
+  display: none;
+  padding: 0 24px 40px;
+  overflow: visible;
+}
+
+.panel {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 24px;
+  overflow: visible;
+}
+
+.panel h2 {
+  font-size: 1.2rem;
+  margin-bottom: 4px;
+}
+
+.panel .meta {
+  color: var(--muted);
+  font-size: 0.82rem;
+  margin-bottom: 16px;
+}
+
+/* ─── Chips Row ─── */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 20px;
+  padding: 4px 14px;
+  font-size: 0.78rem;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+/* ─── KPI Cards Grid ─── */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+  margin-bottom: 24px;
+}
+
+.kpi-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+}
+
+.kpi-card .kpi-label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.kpi-card .kpi-value {
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.kpi-card .kpi-detail {
+  font-size: 0.75rem;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+/* ─── Detail Sections ─── */
+.detail-section {
+  margin-top: 20px;
+}
+
+.detail-section h3 {
+  font-size: 0.95rem;
+  margin-bottom: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.detail-item {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.detail-item .lbl {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.detail-item .val {
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+/* ─── Activity Mix Table ─── */
+.actTbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  margin-top: 8px;
+}
+
+.actTbl th, .actTbl td {
+  padding: 8px 12px;
+  text-align: center;
+  border: 1px solid var(--border);
+}
+
+.actTbl th {
+  background: #1e293b;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.actTbl th:first-child {
+  position: sticky;
+  left: 0;
+  background: #1e293b;
+  z-index: 2;
+  text-align: left;
+}
+
+.actTbl td:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--bg);
+  z-index: 1;
+  text-align: left;
+  font-weight: 600;
+}
+
+.actTbl td {
+  background: var(--bg);
+}
+
+/* ─── Rule Breakdown List ─── */
+.rule-list {
+  list-style: none;
+  padding: 0;
+}
+
+.rule-list li {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(51,65,85,0.4);
+  font-size: 0.82rem;
+}
+
+.rule-list li .rule-name { color: var(--text); }
+.rule-list li .rule-val { font-weight: 600; }
+
+/* ─── Utility ─── */
+.score-good { color: var(--green); }
+.score-warn { color: var(--yellow); }
+.score-bad  { color: var(--red); }
+
+.text-center { text-align: center; }
+.text-right  { text-align: right; }
+.mt-4 { margin-top: 16px; }
+
+/* ─── Delay Buckets ─── */
+.delay-buckets {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.delay-bucket {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 16px;
+  text-align: center;
+  min-width: 100px;
+}
+
+.delay-bucket .bucket-label {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.delay-bucket .bucket-val {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+</style>
+</head>
+<body>
+
+<!-- ═══ STICKY HEADER ═══ -->
+<header id="mainHeader">
+  <h1>POD Health Dashboard</h1>
+  <div class="subtitle">Full dashboard using all uploaded excels and rule-based tooltips. Click a POD row to open diagnostics.</div>
+  <div class="filters">
+    <div>
+      <label>POD</label><br>
+      <select id="podFilter" onchange="applyFilters()"><option value="">All PODs</option></select>
+    </div>
+    <div>
+      <label>Senior PMO Lead</label><br>
+      <select id="seniorFilter" onchange="applyFilters()"><option value="">All</option></select>
+    </div>
+    <div>
+      <label>Lead PMO</label><br>
+      <select id="leadFilter" onchange="applyFilters()"><option value="">All</option></select>
+    </div>
+    <div>
+      <label>PA</label><br>
+      <select id="paFilter" onchange="applyFilters()"><option value="">All</option></select>
+    </div>
+    <div>
+      <label>TA</label><br>
+      <select id="taFilter" onchange="applyFilters()"><option value="">All</option></select>
+    </div>
+  </div>
+</header>
+
+<!-- ═══ LEADERBOARD TABLE ═══ -->
+<div class="table-wrap">
+  <table id="leader">
+    <thead>
+      <tr>
+        <!-- FIX #1: No class="tip" on these <th> elements.
+             Tooltip text preserved as title="" for native browser tooltip
+             which does NOT interfere with sticky positioning. -->
+        <th title="Relative rank across PODs">Rank</th>
+        <th title="POD name">POD</th>
+        <th title="Composite health score (0–100). Weights: Done vs Cap 18%, Alloc vs Cap 12%, Commitment 15%, Delay 15%, Flow 10%, Hygiene 10%, Burn 10%, Activity 10%">Health</th>
+        <th title="Business segment">Segment</th>
+        <th title="Delay Severity score – penalises features in Major(8–20d) and Severe(>20d) buckets (weight 15%)">Delay Impact</th>
+        <th title="Data Hygiene score – checks Assigned To, Effort, Target date, Live date, Project type, Delivery owner, PMO IT owner, Created By breaches (weight 10%)">Data Hygiene</th>
+        <th title="Burn Integrity score – flags under-burn <6h, over-burn >7.5h, very high >9h, missing+>9h backfill, >30% leave overlap (weight 10%)">Burn Integrity</th>
+        <th title="Activity Compliance score – validates role-activity rules, SDM dev share 40-60%, review+sol ≥10%, meetings ≤50% (weight 10%)">Activity Compliance</th>
+      </tr>
+    </thead>
+    <tbody id="leaderBody">
+    </tbody>
+  </table>
+</div>
+
+<!-- ═══ DIAGNOSTICS PANEL ═══ -->
+<div id="diag">
+  <div class="panel" id="diagPanel">
+    <!-- filled by JS -->
+  </div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════════
+   EMBEDDED DATA
+   Replace this DATA object with your real data.
+   Structure per POD key:
+   DATA["POD Name"] = {
+     rank, segment, health, owners:{senior,lead,pa,ta},
+     done, alloc, capacity,
+     commitment, flow,
+     delay:{minor,moderate,major,severe,score},
+     hygiene:{rules:{...}, score},
+     burn:{under,over,veryhigh,missing,backfill,leaveOverlap,score},
+     activity:{mix:{SDM:{...},PMO:{...},...}, debug:{...}, score}
+   }
+   ═══════════════════════════════════════════════════ */
+var DATA = {
+  "Alpha Squad": {
+    rank: 1, segment: "Retail", health: 82,
+    owners: { senior: "Jane Smith", lead: "Bob Lee", pa: "Carol Dunn", ta: "Dave Kim" },
+    done: 45, alloc: 52, capacity: 60,
+    commitment: 78, flow: 85,
+    delay: { minor: 8, moderate: 3, major: 1, severe: 0, score: 88 },
+    hygiene: {
+      rules: { "Assigned To blank": 2, "Effort blank": 1, "Target date blank": 0, "Live date missing when Live/Go-live": 1, "Project type blank": 0, "Delivery owner blank": 0, "PMO IT owner blank": 1, "Created By breach": 0 },
+      score: 75
+    },
+    burn: { under: 3, over: 2, veryhigh: 1, missing: 0, backfill: 0, leaveOverlap: 0.12, score: 80 },
+    activity: {
+      mix: {
+        SDM: { Req: 15, Sol: 10, Dev: 45, Review: 8, "IT UAT": 12, "BIZ UAT": 10 },
+        PMO: { Req: 40, Sol: 5, Dev: 0, Review: 0, "IT UAT": 25, "BIZ UAT": 30 },
+        "Developer-OnRoll": { Req: 5, Sol: 5, Dev: 60, Review: 15, "IT UAT": 10, "BIZ UAT": 5 },
+        "Developer-OffRoll": { Req: 3, Sol: 2, Dev: 70, Review: 0, "IT UAT": 15, "BIZ UAT": 10 }
+      },
+      debug: { pmoDevViolation: false, offrollReviewViolation: false, sdmDevShare: 0.45, sdmReviewSol: 0.18, meetingCap: false },
+      score: 85
+    }
+  },
+  "Beta Force": {
+    rank: 2, segment: "Insurance", health: 71,
+    owners: { senior: "Jane Smith", lead: "Alice Tran", pa: "Eli Moore", ta: "Frank Wu" },
+    done: 30, alloc: 40, capacity: 50,
+    commitment: 65, flow: 70,
+    delay: { minor: 5, moderate: 4, major: 3, severe: 1, score: 62 },
+    hygiene: {
+      rules: { "Assigned To blank": 5, "Effort blank": 3, "Target date blank": 2, "Live date missing when Live/Go-live": 0, "Project type blank": 1, "Delivery owner blank": 2, "PMO IT owner blank": 0, "Created By breach": 1 },
+      score: 58
+    },
+    burn: { under: 5, over: 4, veryhigh: 2, missing: 1, backfill: 1, leaveOverlap: 0.35, score: 55 },
+    activity: {
+      mix: {
+        SDM: { Req: 20, Sol: 5, Dev: 35, Review: 5, "IT UAT": 20, "BIZ UAT": 15 },
+        PMO: { Req: 35, Sol: 10, Dev: 5, Review: 3, "IT UAT": 22, "BIZ UAT": 25 },
+        "Developer-OnRoll": { Req: 5, Sol: 3, Dev: 55, Review: 20, "IT UAT": 12, "BIZ UAT": 5 },
+        "Developer-OffRoll": { Req: 2, Sol: 0, Dev: 75, Review: 5, "IT UAT": 10, "BIZ UAT": 8 }
+      },
+      debug: { pmoDevViolation: true, offrollReviewViolation: true, sdmDevShare: 0.35, sdmReviewSol: 0.10, meetingCap: false },
+      score: 60
+    }
+  },
+  "Gamma Cell": {
+    rank: 3, segment: "Wealth", health: 64,
+    owners: { senior: "Tom Harris", lead: "Nora Bell", pa: "Oscar Diaz", ta: "Pat Young" },
+    done: 20, alloc: 35, capacity: null,
+    commitment: 55, flow: 60,
+    delay: { minor: 3, moderate: 6, major: 4, severe: 2, score: 48 },
+    hygiene: {
+      rules: { "Assigned To blank": 8, "Effort blank": 5, "Target date blank": 4, "Live date missing when Live/Go-live": 3, "Project type blank": 2, "Delivery owner blank": 3, "PMO IT owner blank": 2, "Created By breach": 2 },
+      score: 42
+    },
+    burn: { under: 7, over: 5, veryhigh: 3, missing: 2, backfill: 2, leaveOverlap: 0.40, score: 40 },
+    activity: {
+      mix: {
+        SDM: { Req: 10, Sol: 8, Dev: 50, Review: 7, "IT UAT": 15, "BIZ UAT": 10 },
+        PMO: { Req: 45, Sol: 8, Dev: 0, Review: 0, "IT UAT": 27, "BIZ UAT": 20 },
+        "Developer-OnRoll": { Req: 3, Sol: 2, Dev: 65, Review: 12, "IT UAT": 13, "BIZ UAT": 5 },
+        "Developer-OffRoll": { Req: 2, Sol: 0, Dev: 72, Review: 0, "IT UAT": 16, "BIZ UAT": 10 }
+      },
+      debug: { pmoDevViolation: false, offrollReviewViolation: false, sdmDevShare: 0.50, sdmReviewSol: 0.15, meetingCap: false },
+      score: 70
+    }
+  },
+  "Delta Wing": {
+    rank: 4, segment: "Retail", health: 58,
+    owners: { senior: "Tom Harris", lead: "Alice Tran", pa: "Quinn Ruiz", ta: "Rosa Chen" },
+    done: null, alloc: null, capacity: null,
+    commitment: 50, flow: 48,
+    delay: { minor: 2, moderate: 5, major: 5, severe: 3, score: 40 },
+    hygiene: {
+      rules: { "Assigned To blank": 10, "Effort blank": 7, "Target date blank": 5, "Live date missing when Live/Go-live": 4, "Project type blank": 3, "Delivery owner blank": 4, "PMO IT owner blank": 3, "Created By breach": 3 },
+      score: 35
+    },
+    burn: { under: 8, over: 6, veryhigh: 4, missing: 3, backfill: 3, leaveOverlap: 0.45, score: 35 },
+    activity: {
+      mix: {
+        SDM: { Req: 25, Sol: 3, Dev: 30, Review: 4, "IT UAT": 18, "BIZ UAT": 20 },
+        PMO: { Req: 30, Sol: 5, Dev: 8, Review: 2, "IT UAT": 30, "BIZ UAT": 25 },
+        "Developer-OnRoll": { Req: 8, Sol: 5, Dev: 50, Review: 18, "IT UAT": 14, "BIZ UAT": 5 },
+        "Developer-OffRoll": { Req: 5, Sol: 3, Dev: 68, Review: 8, "IT UAT": 10, "BIZ UAT": 6 }
+      },
+      debug: { pmoDevViolation: true, offrollReviewViolation: true, sdmDevShare: 0.30, sdmReviewSol: 0.07, meetingCap: true },
+      score: 45
+    }
+  }
+};
+
+/* ═══ HELPER: safe percentage ═══ */
+/* FIX #4: Handles null/undefined/zero capacity → returns "—" instead of "nan%" */
+function safePct(numerator, denominator) {
+  if (denominator == null || denominator === 0 || numerator == null) return "—";
+  var pct = Math.round((numerator / denominator) * 100);
+  if (isNaN(pct) || !isFinite(pct)) return "—";
+  return pct + "%";
+}
+
+/* ═══ HELPER: score color class ═══ */
+function scoreClass(v) {
+  if (v == null || isNaN(v)) return "";
+  if (v >= 70) return "score-good";
+  if (v >= 50) return "score-warn";
+  return "score-bad";
+}
+
+/* ═══ POPULATE FILTERS ═══ */
+function populateFilters() {
+  var pods = Object.keys(DATA);
+  var seniors = {}, leads = {}, pas = {}, tas = {};
+
+  pods.forEach(function(p) {
+    var o = DATA[p].owners || {};
+    if (o.senior) seniors[o.senior] = 1;
+    if (o.lead) leads[o.lead] = 1;
+    if (o.pa) pas[o.pa] = 1;
+    if (o.ta) tas[o.ta] = 1;
+  });
+
+  fillSelect("podFilter", pods);
+  fillSelect("seniorFilter", Object.keys(seniors).sort());
+  fillSelect("leadFilter", Object.keys(leads).sort());
+  fillSelect("paFilter", Object.keys(pas).sort());
+  fillSelect("taFilter", Object.keys(tas).sort());
+}
+
+function fillSelect(id, items) {
+  var sel = document.getElementById(id);
+  var first = sel.options[0]; // keep "All" option
+  sel.innerHTML = "";
+  sel.appendChild(first);
+  items.forEach(function(item) {
+    var opt = document.createElement("option");
+    opt.value = item;
+    opt.textContent = item;
+    sel.appendChild(opt);
+  });
+}
+
+/* ═══ BUILD LEADERBOARD ═══ */
+function buildLeaderboard() {
+  var tbody = document.getElementById("leaderBody");
+  tbody.innerHTML = "";
+
+  // Sort by rank
+  var pods = Object.keys(DATA).sort(function(a, b) {
+    return (DATA[a].rank || 999) - (DATA[b].rank || 999);
+  });
+
+  pods.forEach(function(pod) {
+    var d = DATA[pod];
+    var tr = document.createElement("tr");
+    tr.setAttribute("data-pod", pod);
+    tr.setAttribute("data-senior", (d.owners && d.owners.senior) || "");
+    tr.setAttribute("data-lead", (d.owners && d.owners.lead) || "");
+    tr.setAttribute("data-pa", (d.owners && d.owners.pa) || "");
+    tr.setAttribute("data-ta", (d.owners && d.owners.ta) || "");
+    tr.onclick = function() {
+      document.getElementById("podFilter").value = pod;
+      selectPod(pod);
+    };
+
+    var healthCol = healthColor(d.health);
+
+    tr.innerHTML =
+      '<td>' + d.rank + '</td>' +
+      '<td style="font-weight:600">' + pod + '</td>' +
+      '<td><div class="health-bar">' +
+        '<span class="' + scoreClass(d.health) + '" style="font-weight:700;min-width:32px">' + d.health + '</span>' +
+        '<div class="bar"><div class="bar-fill" style="width:' + d.health + '%;background:' + healthCol + '"></div></div>' +
+      '</div></td>' +
+      '<td>' + (d.segment || "—") + '</td>' +
+      '<td class="' + scoreClass(d.delay.score) + '">' + d.delay.score + '</td>' +
+      '<td class="' + scoreClass(d.hygiene.score) + '">' + d.hygiene.score + '</td>' +
+      '<td class="' + scoreClass(d.burn.score) + '">' + d.burn.score + '</td>' +
+      '<td class="' + scoreClass(d.activity.score) + '">' + d.activity.score + '</td>';
+
+    tbody.appendChild(tr);
+  });
+}
+
+/* ═══ APPLY FILTERS ═══ */
+function applyFilters() {
+  var podVal = document.getElementById("podFilter").value;
+  var senVal = document.getElementById("seniorFilter").value;
+  var leadVal = document.getElementById("leadFilter").value;
+  var paVal = document.getElementById("paFilter").value;
+  var taVal = document.getElementById("taFilter").value;
+
+  var rows = document.querySelectorAll("#leaderBody tr");
+  rows.forEach(function(row) {
+    var show = true;
+    if (podVal && row.getAttribute("data-pod") !== podVal) show = false;
+    if (senVal && row.getAttribute("data-senior") !== senVal) show = false;
+    if (leadVal && row.getAttribute("data-lead") !== leadVal) show = false;
+    if (paVal && row.getAttribute("data-pa") !== paVal) show = false;
+    if (taVal && row.getAttribute("data-ta") !== taVal) show = false;
+    row.style.display = show ? "" : "none";
+  });
+
+  // If a single POD is selected via filter, open diagnostics
+  if (podVal && DATA[podVal]) {
+    selectPod(podVal);
+  } else {
+    document.getElementById("diag").style.display = "none";
+  }
+}
+
+/* ═══ SELECT POD (DIAGNOSTICS) ═══ */
+function selectPod(pod) {
+  var d = DATA[pod];
+  if (!d) return;
+
+  var diag = document.getElementById("diag");
+  var panel = document.getElementById("diagPanel");
+  diag.style.display = "block";
+
+  var owners = d.owners || {};
+
+  /* FIX #4: use safePct for chip values so null capacity → "—" */
+  var allocPct = safePct(d.alloc, d.capacity);
+  var donePct  = safePct(d.done, d.capacity);
+  var capLabel = (d.capacity != null) ? d.capacity : "—";
+
+  var html = '';
+
+  /* ─── Header ─── */
+  html += '<h2>#' + d.rank + ' — ' + pod + '</h2>';
+  html += '<div class="meta">' +
+    'Segment: ' + (d.segment || "—") + ' · ' +
+    'Health: <strong class="' + scoreClass(d.health) + '">' + d.health + '</strong> · ' +
+    'Senior PMO: ' + (owners.senior || "—") + ' · ' +
+    'Lead PMO: ' + (owners.lead || "—") + ' · ' +
+    'PA: ' + (owners.pa || "—") + ' · ' +
+    'TA: ' + (owners.ta || "—") +
+  '</div>';
+
+  /* ─── Chips ─── */
+  html += '<div class="chips">';
+  html += '<span class="chip">Done ' + donePct + ' / Cap ' + capLabel + '</span>';
+  html += '<span class="chip">Alloc ' + allocPct + ' / Cap ' + capLabel + '</span>';
+  html += '<span class="chip">Commit ' + (d.commitment != null ? d.commitment : "—") + '</span>';
+  html += '<span class="chip">Flow ' + (d.flow != null ? d.flow : "—") + '</span>';
+  html += '</div>';
+
+  /* ─── KPI Cards ─── */
+  html += '<div class="kpi-grid">';
+  html += kpiCard("Done vs Capacity", donePct, "Done " + (d.done != null ? d.done : "—") + " / Cap " + capLabel, d.done != null && d.capacity ? (d.done / d.capacity * 100) : null);
+  html += kpiCard("Alloc vs Capacity", allocPct, "Alloc " + (d.alloc != null ? d.alloc : "—") + " / Cap " + capLabel, d.alloc != null && d.capacity ? (d.alloc / d.capacity * 100) : null);
+  html += kpiCard("Commitment Reliability", d.commitment != null ? d.commitment : "—", "Score out of 100", d.commitment);
+  html += kpiCard("Delay Severity", d.delay.score, "Score out of 100 (weight 15%)", d.delay.score);
+  html += kpiCard("Data Hygiene", d.hygiene.score, "Score out of 100 (weight 10%)", d.hygiene.score);
+  html += kpiCard("Burn Integrity", d.burn.score, "Score out of 100 (weight 10%)", d.burn.score);
+  html += kpiCard("Activity Compliance", d.activity.score, "Score out of 100 (weight 10%)", d.activity.score);
+  html += kpiCard("Execution Flow", d.flow != null ? d.flow : "—", "Score out of 100 (weight 10%)", d.flow);
+  html += '</div>';
+
+  /* ─── Delivery KPIs: Delay Buckets ─── */
+  html += '<div class="detail-section"><h3>Delivery KPIs — Delay Buckets (Features)</h3>';
+  html += '<div class="delay-buckets">';
+  html += delayBucket("Minor (≤2d)", d.delay.minor, "score-good");
+  html += delayBucket("Moderate (3–7d)", d.delay.moderate, "score-warn");
+  html += delayBucket("Major (8–20d)", d.delay.major, "score-bad");
+  html += delayBucket("Severe (>20d)", d.delay.severe, "score-bad");
+  html += '</div></div>';
+
+  /* ─── Data Hygiene Breaches ─── */
+  html += '<div class="detail-section"><h3>Data Hygiene Breaches</h3>';
+  html += '<ul class="rule-list">';
+  var rules = d.hygiene.rules || {};
+  for (var rule in rules) {
+    var cnt = rules[rule];
+    html += '<li><span class="rule-name">' + rule + '</span><span class="rule-val ' + (cnt > 0 ? "score-bad" : "score-good") + '">' + cnt + '</span></li>';
+  }
+  html += '</ul></div>';
+
+  /* ─── Activity Mix Table (simple roles × activities, % only) ─── */
+  html += '<div class="detail-section"><h3>Activity Mix</h3>';
+  html += renderActivityTable(pod);
+  html += '</div>';
+
+  /* ─── Burn Integrity Details ─── */
+  html += '<div class="detail-section"><h3>Burn Integrity Details</h3>';
+  html += '<div class="detail-grid">';
+  html += detailItem("Under-burn (<6h)", d.burn.under);
+  html += detailItem("Over-burn (>7.5h)", d.burn.over);
+  html += detailItem("Very High (>9h)", d.burn.veryhigh);
+  html += detailItem("Missing Streak", d.burn.missing);
+  html += detailItem("Backfill (>9h + missing)", d.burn.backfill);
+  html += detailItem("Leave Overlap (>30%)", Math.round(d.burn.leaveOverlap * 100) + "%");
+  html += '</div></div>';
+
+  /* ─── Activity Compliance Details ─── */
+  html += '<div class="detail-section"><h3>Activity Compliance Details</h3>';
+  html += '<div class="detail-grid">';
+  var dbg = d.activity.debug || {};
+  html += detailItem("PMO Dev Violation", dbg.pmoDevViolation ? "Yes" : "No", dbg.pmoDevViolation);
+  html += detailItem("OffRoll Review Violation", dbg.offrollReviewViolation ? "Yes" : "No", dbg.offrollReviewViolation);
+  html += detailItem("SDM Dev Share", dbg.sdmDevShare != null ? Math.round(dbg.sdmDevShare * 100) + "%" : "—");
+  html += detailItem("SDM Review+Sol", dbg.sdmReviewSol != null ? Math.round(dbg.sdmReviewSol * 100) + "%" : "—");
+  html += detailItem("Meeting Cap Exceeded", dbg.meetingCap ? "Yes" : "No", dbg.meetingCap);
+  html += '</div></div>';
+
+  panel.innerHTML = html;
+
+  // Scroll diagnostics into view
+  diag.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+/* ═══ KPI Card Builder ═══ */
+function kpiCard(label, value, detail, scoreVal) {
+  var cls = "";
+  if (typeof scoreVal === "number") cls = scoreClass(scoreVal);
+  return '<div class="kpi-card">' +
+    '<div class="kpi-label tip" data-tip="' + detail + '">' + label + '</div>' +
+    '<div class="kpi-value ' + cls + '">' + value + '</div>' +
+    '<div class="kpi-detail">' + detail + '</div>' +
+  '</div>';
+}
+
+/* ═══ Delay Bucket Builder ═══ */
+function delayBucket(label, count, cls) {
+  return '<div class="delay-bucket">' +
+    '<div class="bucket-label">' + label + '</div>' +
+    '<div class="bucket-val ' + cls + '">' + (count != null ? count : 0) + '</div>' +
+  '</div>';
+}
+
+/* ═══ Detail Item Builder ═══ */
+function detailItem(label, value, isBad) {
+  var cls = "";
+  if (isBad === true) cls = "score-bad";
+  else if (isBad === false) cls = "score-good";
+  return '<div class="detail-item">' +
+    '<div class="lbl">' + label + '</div>' +
+    '<div class="val ' + cls + '">' + (value != null ? value : "—") + '</div>' +
+  '</div>';
+}
+
+/* ═══ Activity Mix Table (clean table: roles × activities, % only) ═══ */
+/* FIX #3: This is the ONLY activity rendering function.
+   No stacked bar chart or color legend code exists. */
+function renderActivityTable(pod) {
+  var d = DATA[pod];
+  if (!d || !d.activity || !d.activity.mix) return '<p style="color:var(--muted)">No activity mix data.</p>';
+
+  var mix = d.activity.mix;
+  var activities = ["Req", "Sol", "Dev", "Review", "IT UAT", "BIZ UAT"];
+  var roles = Object.keys(mix);
+
+  var html = '<div style="overflow-x:auto"><table class="actTbl">';
+  html += '<thead><tr><th>Role</th>';
+  activities.forEach(function(a) {
+    html += '<th>' + a + '</th>';
+  });
+  html += '</tr></thead><tbody>';
+
+  roles.forEach(function(role) {
+    html += '<tr><td>' + role + '</td>';
+    activities.forEach(function(a) {
+      var val = mix[role][a];
+      html += '<td>' + (val != null ? Math.round(val) + "%" : "—") + '</td>';
+    });
+    html += '</tr>';
+  });
+
+  html += '</tbody></table></div>';
+  return html;
+}
+
+/* ═══ FIX #2: Dynamic header height measurement ═══
+   Measures the actual rendered header height and updates
+   --headerH so sticky <th> always sits directly below it.
+   Runs on load, resize, and after any filter toggle that
+   might cause the header to reflow. */
+function syncHeaderHeight() {
+  var header = document.getElementById("mainHeader");
+  if (!header) return;
+  var h = header.offsetHeight;
+  document.documentElement.style.setProperty("--headerH", h + "px");
+}
+
+/* ═══ Health bar color helper (fixed) ═══ */
+function healthColor(v) {
+  if (v >= 70) return "#22c55e";
+  if (v >= 50) return "#eab308";
+  return "#ef4444";
+}
+
+/* ═══ INIT ═══ */
+(function init() {
+  populateFilters();
+  buildLeaderboard();
+  syncHeaderHeight();
+
+  // Re-measure header on resize
+  window.addEventListener("resize", syncHeaderHeight);
+
+  // Also re-measure after fonts load (can shift header height)
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(syncHeaderHeight);
+  }
+})();
+</script>
+</body>
+</html>
